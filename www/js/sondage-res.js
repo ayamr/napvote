@@ -65,7 +65,7 @@
     var d = data.scopes[sc.scope] || { total: 0, choices: {} }, tot = d.total, rows = rowsOf(sc), mx = rows.length ? rows[0].n : 1;
     var h = '<section class="poll-r" data-scope="' + esc(sc.scope) + '"><div class="poll-h"><h3>' + esc(sc.title) + '</h3></div><p class="note-s" style="margin-top:4px">' + esc(t(tot > 1 ? 'poll.total' : 'poll.total1', { n: fmt(tot) })) + '</p>';
     if (tot > 0 && tot < FEW) { h += '<p class="note-s"><b>' + esc(t('sres.few', { n: FEW })) + '</b></p>'; }
-    if (d.adj > 0) { h += '<p class="note-s"><b>' + esc(t(sc.scope === 'pres' ? 'poll.adj' : 'poll.adjS', { n: fmt(d.adj) })) + '</b></p>'; }
+    if (d.adj > 0) { h += '<p class="note-s"><b>' + esc(t(data.raw ? 'poll.adjLive' : sc.scope === 'pres' ? 'poll.adj' : 'poll.adjS', { n: fmt(d.adj), h: data.asof ? new Date(data.asof).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '' })) + '</b></p>'; }
     if (sc.multi && tot) { h += '<p class="note-s">' + esc(t('poll.multiNote', { n: sc.multi })) + '</p>'; }
     if (!tot) { return h + '<p class="empty">' + esc(t('poll.none')) + '</p></section>'; }
     function row(r, i) {
@@ -91,7 +91,7 @@
     var list = focus ? S.list.filter(function (sc) { return sc.scope === focus; }) : S.list;
     var h = warn;
     if (link) { h += '<p class="sres-where"><b>' + esc(t('sres.place')) + ' ' + esc(placeName(l)) + '</b> <button type="button" class="btn sm ghost" data-sres-change>' + esc(t('sres.change')) + '</button></p>'; }
-    if (data.asof) { h += '<p class="note-s">' + esc(t('poll.asof', { h: new Date(data.asof).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })) + '</p>'; }
+    if (data.raw) { h += '<p class="note-s"><b>' + esc(t('poll.live')) + '</b></p>'; } else if (data.asof) { h += '<p class="note-s">' + esc(t('poll.asof', { h: new Date(data.asof).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })) + '</p>'; }
     list.forEach(function (sc) { h += scopeHtml(sc); });
     if (focus) { h += '<p><button type="button" class="btn" data-sres-all>' + esc(t('sres.all')) + '</button></p>'; }
     else if (!l) { h += '<p class="note-s">' + esc(t('sres.pick')) + '</p>'; }
@@ -107,7 +107,7 @@
     var shown = focus ? S.list.filter(function (sc) { return sc.scope === focus; }) : S.list;
     var ids = shown.slice(0, MAXS).map(function (s) { return s.scope; }), me = ++seq;
     root.innerHTML = '<p class="empty">…</p>';
-    A.pollPost('/results', { scopes: ids, dept: '', t: 0 }).then(function (d) {
+    A.pollPost('/results', { scopes: ids, dept: '', t: 0, raw: true }).then(function (d) {
       if (me !== seq) { return; }
       data = d; render(false);
       /* l'évolution arrive après le classement : si le service ne la connaît pas encore, la page reste complète sans elle */
@@ -127,7 +127,7 @@
     if (!S || !data) { return null; }
     var sc = S.list.filter(function (x) { return x.scope === scope; })[0]; if (!sc) { return null; }
     var d = data.scopes[scope] || { total: 0 };
-    return { scope: scope, title: sc.title, place: placeName(curLoc()), total: d.total, adj: d.adj || 0, asof: data.asof || '', multi: sc.multi || 0, link: linkFor(scope),
+    return { scope: scope, title: sc.title, place: placeName(curLoc()), total: d.total, adj: d.adj || 0, asof: (data.raw ? data.at : data.asof) || '', multi: sc.multi || 0, link: linkFor(scope),
       rows: rowsOf(sc).filter(function (r) { return r.n > 0; }).map(function (r) { return { name: A.pollNameOf(sc, r.c), sub: A.pollSubOf(sc, r.c), n: r.n, pc: pct(r.n, d.total), fixed: r.c.charAt(0) === '~' }; }) };
   };
 

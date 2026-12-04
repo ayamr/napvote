@@ -301,17 +301,18 @@
     var l = S.loc;
     return { items: items, commune: l ? V.places[l.pi].n : '', dept: l ? V.deptNames[V.places[l.pi].d] : (mine.dept || '') };
   };
+  function lastCheck(data) { return data.asof ? new Date(data.asof).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''; }  /* heure de la dernière vérification horaire */
   function renderResults(S, data, dept, failed) {
     var h = warn;
     if (failed) { root.innerHTML = h + '<p class="empty">' + esc(t('poll.err')) + contactHtml() + '</p><p><button type="button" class="btn" data-pretry>' + esc(t('err.reload')) + '</button></p>'; return; }
     lastCut = data.cut || lastCut;
-    h += cutBanner(data.cut) + (needsConfirm(data.cut) ? '<p class="note-s">' + esc(t('poll.confirm')) + ' <button type="button" class="btn sm" data-pedit>' + esc(t('poll.confirmBtn')) + '</button></p>' : '') + '<h2 class="poll-rt">' + esc(t('poll.results')) + '</h2>' + (data.asof ? '<p class="note-s">' + esc(t('poll.asof', { h: new Date(data.asof).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })) + '</p>' : '') + (justVoted ? '<p class="note-s"><b>' + esc(t('poll.later')) + '</b></p>' : '') + '<p class="note-s">' + esc(t('poll.dup')) + '</p>' + (((data.scopes.pres || {}).adj > 0) ? '<p class="note-s"><b>' + esc(t('poll.adj', { n: fmt(data.scopes.pres.adj) })) + '</b></p>' : '');
+    h += cutBanner(data.cut) + (needsConfirm(data.cut) ? '<p class="note-s">' + esc(t('poll.confirm')) + ' <button type="button" class="btn sm" data-pedit>' + esc(t('poll.confirmBtn')) + '</button></p>' : '') + '<h2 class="poll-rt">' + esc(t('poll.results')) + '</h2>' + (data.raw ? '<p class="note-s"><b>' + esc(t('poll.live')) + '</b></p>' : data.asof ? '<p class="note-s">' + esc(t('poll.asof', { h: new Date(data.asof).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })) + '</p>' : '') + (justVoted && !data.raw ? '<p class="note-s"><b>' + esc(t('poll.later')) + '</b></p>' : '') + '<p class="note-s">' + esc(t('poll.dup')) + '</p>' + (((data.scopes.pres || {}).adj > 0) ? '<p class="note-s"><b>' + esc(t(data.raw ? 'poll.adjLive' : 'poll.adj', { n: fmt(data.scopes.pres.adj), h: lastCheck(data) })) + '</b></p>' : '');
     S.list.forEach(function (sc) {
       var d = data.scopes[sc.scope] || { total: 0, choices: {} }, rows = rowsOf(sc, d);
       var mx = rows.length ? rows[0].n : 1, mineC = [].concat((mine.answers[sc.scope] || {}).c || []);
       h += '<section class="poll-r"><div class="poll-h"><h3>' + esc(sc.title) + '</h3>' + (sc.scope === 'pres' ? '<label class="field2">' + esc(t('pk.dept')) + ' <select id="poll-fdept">' + deptOptions(dept, true) + '</select></label>' : '') + '</div>' +
         '<p class="note-s" style="margin-top:4px">' + esc(d.total >= 200 ? t('poll.totalA', { n: fmt(Math.round(d.total / (sc.scope === 'pres' ? 100 : 10)) * (sc.scope === 'pres' ? 100 : 10)) }) : t(d.total > 1 ? 'poll.total' : 'poll.total1', { n: fmt(d.total) })) + (sc.scope === 'pres' && dept ? ' · ' + esc(dept) : '') + '</p>';
-      if (sc.scope !== 'pres' && d.adj > 0) { h += '<p class="note-s"><b>' + esc(t('poll.adjS', { n: fmt(d.adj) })) + '</b></p>'; }
+      if (sc.scope !== 'pres' && d.adj > 0) { h += '<p class="note-s"><b>' + esc(t(data.raw ? 'poll.adjLive' : 'poll.adjS', { n: fmt(d.adj), h: lastCheck(data) })) + '</b></p>'; }
       if (sc.scope === 'pres' && dept && d.total > 0 && d.total < FEW) { h += '<p class="note-s">' + esc(t('poll.few')) + '</p>'; }
       if (sc.multi && d.total) { h += '<p class="note-s">' + esc(t('poll.multiNote', { n: sc.multi })) + '</p>'; }
       if (!d.total) { h += '<p class="empty">' + esc(t('poll.none')) + '</p>'; }
@@ -332,7 +333,7 @@
     var S = scopes(); view = 'results';
     root.innerHTML = warn + '<p class="empty">…</p>';
     var ids = S.list.slice(0, MAXS).map(function (s) { return s.scope; });
-    post('/results', { scopes: ids, dept: dept || '', t: fresh ? Date.now() : 0 }).then(function (d) { if (view === 'results') { if (checkEd(d)) { view = 'form'; renderForm(); return; } renderResults(S, d, dept || '', false); } }, function () { renderResults(S, null, dept || '', true); });
+    post('/results', { scopes: ids, dept: dept || '', t: fresh ? Date.now() : 0, raw: true }).then(function (d) { if (view === 'results') { if (checkEd(d)) { view = 'form'; renderForm(); return; } renderResults(S, d, dept || '', false); } }, function () { renderResults(S, null, dept || '', true); });
   }
   function show() {
     if (!base) { root.innerHTML = '<p class="empty">' + esc(t('poll.soon')) + '</p>'; return; }

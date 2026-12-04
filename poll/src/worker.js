@@ -1,14 +1,16 @@
 // Service du sondage NapVote (Cloudflare Worker + D1), version multi-scrutins.
 // POST /vote    {device, dept, token?, votes:[{scope, choice}]}   -> { ok:true, saved:n }
-// POST /results {scopes:[...], dept?, t?}                          -> { scopes:{scope:{total, choices:{choix:n}}}, depts }  (cache mémoire 60 s)
+// POST /results {scopes:[...], dept?, t?, raw?}                   -> { scopes:{scope:{total, choices:{choix:n}}}, depts }  (cache mémoire 60 s ; 15 s si raw)
+//   raw:true = voix EN DIRECT (tables tally / tally_tot, avant retrait des envois suspects) ; adj = voix retirées à la dernière vérification horaire, asof = heure de cette vérification.
 const DEPTS = ["Artibonite", "Centre", "Grand'Anse", "Nippes", "Nord", "Nord-Est", "Nord-Ouest", "Ouest", "Sud", "Sud-Est"];
 const FIXED = ["~aucun", "~indecis", "~abstention"];
 const MAX_SCOPES = 12;
 const maxChoices = (scope) => (scope.startsWith("sen|") ? 3 : 1);
 let optCache = { at: 0, keys: null, scopes: null };
 const TTL_MS = 60 * 1000, FRESH_MS = 3 * 1000;  // durée du cache des résultats ; délai minimal après un vote
+const RAW_TTL_MS = 15 * 1000;                    // cache des voix en direct (raw:true) : les compteurs sont minuscules (≈ 270 lignes pour la présidentielle), jamais la table des bulletins
 const memo = new Map();                          // « scrutin\u0001département » -> { at, v }
-let deptsMemo = { at: 0, v: null };
+let deptsMemo = { at: 0, v: null }, deptsMemoRaw = { at: 0, v: null };
 
 const enc = new TextEncoder();
 async function sha256(s) {
@@ -382,16 +384,19 @@ async function results(req, env) {
   if (dept && !DEPTS.includes(dept)) throw new HttpError(400, "département invalide");
   // Mémoire locale à l'instance : des milliers de visiteurs partagent le même calcul au lieu de relire toute la base.
   // Une mise à jour juste après un vote (fresh) ne contourne le cache que s'il a plus de FRESH_MS.
-  const fresh = Number(b.t) > 0, maxAge = fresh ? FRESH_MS : TTL_MS, now = Date.now();
+  const raw = b.raw === true;
+  const fresh = Number(b.t) > 0, maxAge = fresh ? FRESH_MS : (raw ? RAW_TTL_MS : TTL_MS), now = Date.now();
   const out = {}, todo = [];
   for (const s of scopes) {
-    const f = dept && s === "pres", k = s + "\u0001" + (f ? dept : ""), hit = memo.get(k);
+    const f = dept && s === "pres", k = (raw ? "\u0002" : "") + s + "\u0001" + (f ? dept : ""), hit = memo.get(k);
     if (hit && now - hit.at < maxAge) out[s] = hit.v; else todo.push([s, f, k]);
   }
   // Totaux déjà calculés : quelques centaines de lignes, jamais la table des bulletins. On lit l'instantané publié chaque heure (tally_pub) ; à défaut, les totaux en direct.
-  let depts = deptsMemo.v;
-  const needDepts = !deptsMemo.v || now - deptsMemo.at >= maxAge;
-  const snap = await publishedAt(env), T = snap ? "tally_pub" : "tally", TT = snap ? "tally_tot_pub" : "tally_tot";
+  const dm = raw ? deptsMemoRaw : deptsMemo;
+  let depts = dm.v;
+  const needDepts = !dm.v || now - dm.at >= maxAge;
+  // raw : on lit les compteurs en direct (tally) ; sinon l'instantané publié, déjà débarrassé des envois suspects
+  const snap = await publishedAt(env), T = snap && !raw ? "tally_pub" : "tally", TT = snap && !raw ? "tally_tot_pub" : "tally_tot";
   if (todo.length || needDepts) {
     const ph = todo.map(() => "?").join(","), ids = todo.map((x) => x[0]), stmts = [];
     if (todo.length) {
@@ -400,7 +405,7 @@ async function results(req, env) {
     }
     if (needDepts) stmts.push(env.DB.prepare("SELECT dept, n FROM " + TT + " WHERE scope='pres' AND dept<>''"));
     const res = await env.DB.batch(stmts);
-    const ex = (needDepts || ids.includes("pres")) ? await loadExcl(env, maxAge, T) : null;
+    const ex = !raw && (needDepts || ids.includes("pres")) ? await loadExcl(env, maxAge, T) : null;
     if (todo.length) {
       if (memo.size > 3000) memo.clear();
       const acc = {};
@@ -421,14 +426,18 @@ async function results(req, env) {
     }
     if (needDepts) {
       depts = {}; for (const r of res[res.length - 1].results) depts[r.dept] = Math.max(0, r.n - (ex ? ex.byDept.get(r.dept) || 0 : 0));
-      deptsMemo = { at: now, v: depts };
+      if (raw) deptsMemoRaw = { at: now, v: depts }; else deptsMemo = { at: now, v: depts };
     }
   }
   const loc = await riskLocal(env);
   for (const s of scopes) if (s !== "pres" && out[s] && loc[s] > 0) out[s] = { ...out[s], adj: loc[s] };
-  if (scopes.includes("pres") && out.pres) { const rk = await riskRemoved(env); if (rk > 0) out.pres = { ...out.pres, adj: (out.pres.adj || 0) + rk }; }
+  if (scopes.includes("pres") && out.pres) {
+    let rk = await riskRemoved(env);
+    if (raw) { const xp = await loadExcl(env, TTL_MS, "tally_pub"); for (const x of xp.byDept.values()) rk += x; }  // en direct : on indique ce qui a été retiré à la dernière vérification, sans le retirer de l'affichage
+    if (rk > 0) out.pres = { ...out.pres, adj: (out.pres.adj || 0) + rk };
+  }
   const cut = scopes.includes("pres") ? await publishedCut(env) : null;
-  return { scopes: Object.fromEntries(scopes.map((s) => [s, out[s]])), depts, dept, asof: snap || null, ed: await edition(env), ...(cut ? { cut } : {}) };
+  return { scopes: Object.fromEntries(scopes.map((s) => [s, out[s]])), depts, dept, asof: snap || null, ed: await edition(env), ...(raw ? { raw: true, at: new Date(now).toISOString() } : {}), ...(cut ? { cut } : {}) };
 }
 
 // Recalage horaire : recompte exact à partir des bulletins (corrige les écarts dus à des envois simultanés). Même requêtes que recount.sql.
