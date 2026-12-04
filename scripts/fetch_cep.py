@@ -264,6 +264,14 @@ def main():
         out("changed", "false")
         sys.exit(2)
 
+    if from_file and prev and items:
+        # fichier partiel (par exemple seulement Maire, CASEC et ASEC) : les postes absents du fichier restent tels qu'à la dernière collecte
+        for p in POSTES:
+            if not any(i["poste"] == p for i in items):
+                kept = [i for i in prev["items"] if i["poste"] == p]
+                items += kept
+                print("%-10s absent du fichier : %d candidats gardés (collecte du %s)" % (p, len(kept), prev["collected"]), file=sys.stderr)
+
     changed = False
     stamp = now_local()
 
