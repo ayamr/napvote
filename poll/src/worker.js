@@ -1,7 +1,7 @@
 // Service du sondage NapVote (Cloudflare Worker + D1), version multi-scrutins.
 // POST /vote    {device, dept, token?, votes:[{scope, choice}]}   -> { ok:true, saved:n }
 // POST /results {scopes:[...], dept?, t?, raw?}                   -> { scopes:{scope:{total, choices:{choix:n}}}, depts }  (cache mémoire 60 s ; 15 s si raw)
-//   raw:true = voix EN DIRECT (tables tally / tally_tot, avant retrait des envois suspects) ; adj = voix retirées à la dernière vérification horaire, asof = heure de cette vérification.
+//   raw:true = décompte vérifié de l'heure + voix reçues depuis (fresh = nouvelles réponses, pas encore examinées) ; asof = heure de la dernière vérification.
 const DEPTS = ["Artibonite", "Centre", "Grand'Anse", "Nippes", "Nord", "Nord-Est", "Nord-Ouest", "Ouest", "Sud", "Sud-Est"];
 const FIXED = ["~aucun", "~indecis", "~abstention"];
 const MAX_SCOPES = 12;
@@ -10,7 +10,7 @@ let optCache = { at: 0, keys: null, scopes: null };
 const TTL_MS = 60 * 1000, FRESH_MS = 3 * 1000;  // durée du cache des résultats ; délai minimal après un vote
 const RAW_TTL_MS = 15 * 1000;                    // cache des voix en direct (raw:true) : les compteurs sont minuscules (≈ 270 lignes pour la présidentielle), jamais la table des bulletins
 const memo = new Map();                          // « scrutin\u0001département » -> { at, v }
-let deptsMemo = { at: 0, v: null }, deptsMemoRaw = { at: 0, v: null };
+let deptsMemo = { at: 0, v: null };
 
 const enc = new TextEncoder();
 async function sha256(s) {
@@ -392,11 +392,9 @@ async function results(req, env) {
     if (hit && now - hit.at < maxAge) out[s] = hit.v; else todo.push([s, f, k]);
   }
   // Totaux déjà calculés : quelques centaines de lignes, jamais la table des bulletins. On lit l'instantané publié chaque heure (tally_pub) ; à défaut, les totaux en direct.
-  const dm = raw ? deptsMemoRaw : deptsMemo;
-  let depts = dm.v;
-  const needDepts = !dm.v || now - dm.at >= maxAge;
-  // raw : on lit les compteurs en direct (tally) ; sinon l'instantané publié, déjà débarrassé des envois suspects
-  const snap = await publishedAt(env), T = snap && !raw ? "tally_pub" : "tally", TT = snap && !raw ? "tally_tot_pub" : "tally_tot";
+  let depts = deptsMemo.v;
+  const needDepts = !deptsMemo.v || now - deptsMemo.at >= maxAge;
+  const snap = await publishedAt(env), T = snap ? "tally_pub" : "tally", TT = snap ? "tally_tot_pub" : "tally_tot";
   if (todo.length || needDepts) {
     const ph = todo.map(() => "?").join(","), ids = todo.map((x) => x[0]), stmts = [];
     if (todo.length) {
@@ -405,11 +403,24 @@ async function results(req, env) {
     }
     if (needDepts) stmts.push(env.DB.prepare("SELECT dept, n FROM " + TT + " WHERE scope='pres' AND dept<>''"));
     const res = await env.DB.batch(stmts);
-    const ex = !raw && (needDepts || ids.includes("pres")) ? await loadExcl(env, maxAge, T) : null;
+    // raw : décompte vérifié de l'heure + voix reçues depuis (tally moins sa copie prise à la publication, tally_base). Ces nouvelles voix ne sont pas encore examinées.
+    // La table tally_base n'existe qu'après la première publication suivant la mise en ligne : sans elle, on affiche le décompte vérifié seul.
+    let dl = null;
+    if (raw && snap && todo.length) {
+      try {
+        const q = (a, b, cols, d) => "SELECT t.scope, t.dept, " + cols + " t.n - COALESCE(b.n, 0) AS d FROM " + a + " t LEFT JOIN " + b + " b ON b.scope = t.scope AND b.dept = t.dept" + d + " WHERE t.scope IN (" + ph + ") AND t.n <> COALESCE(b.n, 0)"
+          + " UNION ALL SELECT b.scope, b.dept, " + cols.replace(/t\./g, "b.") + " -b.n FROM " + b + " b WHERE b.scope IN (" + ph + ") AND NOT EXISTS (SELECT 1 FROM " + a + " t WHERE t.scope = b.scope AND t.dept = b.dept" + d + ")";
+        dl = await env.DB.batch([
+          env.DB.prepare(q("tally", "tally_base", "t.choice,", " AND b.choice = t.choice")).bind(...ids, ...ids),
+          env.DB.prepare(q("tally_tot", "tally_tot_base", "", "")).bind(...ids, ...ids),
+        ]);
+      } catch (e) { dl = null; }
+    }
+    const ex = (needDepts || ids.includes("pres")) ? await loadExcl(env, maxAge, T) : null;
     if (todo.length) {
       if (memo.size > 3000) memo.clear();
       const acc = {};
-      for (const [s, f, k] of todo) acc[s] = { f, k, total: 0, choices: {}, adj: 0 };
+      for (const [s, f, k] of todo) acc[s] = { f, k, total: 0, choices: {}, adj: 0, fresh: 0 };
       for (const r of res[0].results) {
         const a = acc[r.scope];
         if (!a.f || r.dept === dept) {
@@ -422,18 +433,22 @@ async function results(req, env) {
         const a = acc[r.scope];
         if (!a.f || r.dept === dept) a.total += (r.scope === "pres" && ex) ? Math.max(0, r.n - (ex.byDept.get(r.dept) || 0)) : r.n;
       }
-      for (const s of ids) { out[s] = { total: acc[s].total, choices: acc[s].choices }; if (acc[s].adj > 0) out[s].adj = acc[s].adj; memo.set(acc[s].k, { at: now, v: out[s] }); }
+      if (dl) {
+        const alias = (scope, c) => { const x = ALIASES.find((y) => y[0] === scope && y[1] === c); return x ? x[2] : c; };  // mêmes anciennes graphies que dans l'instantané
+        for (const r of dl[0].results) { const a = acc[r.scope]; if (!a.f || r.dept === dept) { const c = alias(r.scope, r.choice); a.choices[c] = Math.max(0, (a.choices[c] || 0) + r.d); } }
+        for (const r of dl[1].results) { const a = acc[r.scope]; if (!a.f || r.dept === dept) { a.total = Math.max(0, a.total + r.d); a.fresh += r.d; } }
+      }
+      for (const s of ids) { out[s] = { total: acc[s].total, choices: acc[s].choices }; if (acc[s].adj > 0) out[s].adj = acc[s].adj; if (dl) out[s].fresh = Math.max(0, acc[s].fresh); memo.set(acc[s].k, { at: now, v: out[s] }); }
     }
     if (needDepts) {
       depts = {}; for (const r of res[res.length - 1].results) depts[r.dept] = Math.max(0, r.n - (ex ? ex.byDept.get(r.dept) || 0 : 0));
-      if (raw) deptsMemoRaw = { at: now, v: depts }; else deptsMemo = { at: now, v: depts };
+      deptsMemo = { at: now, v: depts };
     }
   }
   const loc = await riskLocal(env);
   for (const s of scopes) if (s !== "pres" && out[s] && loc[s] > 0) out[s] = { ...out[s], adj: loc[s] };
   if (scopes.includes("pres") && out.pres) {
-    let rk = await riskRemoved(env);
-    if (raw) { const xp = await loadExcl(env, TTL_MS, "tally_pub"); for (const x of xp.byDept.values()) rk += x; }  // en direct : on indique ce qui a été retiré à la dernière vérification, sans le retirer de l'affichage
+    const rk = await riskRemoved(env);
     if (rk > 0) out.pres = { ...out.pres, adj: (out.pres.adj || 0) + rk };
   }
   const cut = scopes.includes("pres") ? await publishedCut(env) : null;
@@ -460,6 +475,13 @@ const ALIASES = [
 async function publish(env) {
   const now = new Date();
   await env.DB.batch([
+    // copie des compteurs en direct au moment de l'instantané : « voix reçues depuis » = tally - tally_base (voir results, mode raw)
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS tally_base (scope TEXT NOT NULL, dept TEXT NOT NULL, choice TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (scope, dept, choice))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS tally_tot_base (scope TEXT NOT NULL, dept TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (scope, dept))"),
+    env.DB.prepare("INSERT INTO tally_base(scope,dept,choice,n) SELECT scope,dept,choice,n FROM tally WHERE 1 ON CONFLICT(scope,dept,choice) DO UPDATE SET n = excluded.n WHERE n <> excluded.n"),
+    env.DB.prepare("DELETE FROM tally_base WHERE NOT EXISTS (SELECT 1 FROM tally t WHERE t.scope = tally_base.scope AND t.dept = tally_base.dept AND t.choice = tally_base.choice)"),
+    env.DB.prepare("INSERT INTO tally_tot_base(scope,dept,n) SELECT scope,dept,n FROM tally_tot WHERE 1 ON CONFLICT(scope,dept) DO UPDATE SET n = excluded.n WHERE n <> excluded.n"),
+    env.DB.prepare("DELETE FROM tally_tot_base WHERE NOT EXISTS (SELECT 1 FROM tally_tot t WHERE t.scope = tally_tot_base.scope AND t.dept = tally_tot_base.dept)"),
     env.DB.prepare("INSERT INTO tally_pub(scope,dept,choice,n) SELECT scope,dept,choice,n FROM tally WHERE 1 ON CONFLICT(scope,dept,choice) DO UPDATE SET n = excluded.n WHERE n <> excluded.n"),
     env.DB.prepare("DELETE FROM tally_pub WHERE NOT EXISTS (SELECT 1 FROM tally t WHERE t.scope = tally_pub.scope AND t.dept = tally_pub.dept AND t.choice = tally_pub.choice)"),
     // anciennes graphies d'un même candidat (le CEP a corrigé nom et prénom en cours de route) : les voix reçues sous l'ancienne clé sont ajoutées à la clé actuelle, l'ancienne ligne disparaît de l'instantané
