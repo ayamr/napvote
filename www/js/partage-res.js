@@ -34,7 +34,7 @@
   function draw(ctx, I, dry) {
     var y = 0, inner = W - 2 * PAD, cands = I.rows.filter(function (r) { return !r.fixed; }), shown = cands.slice(0, TOPN), hidden = I.rows.length - shown.length;
     var lst = ['may', 'cas', 'asec'].indexOf(String(I.scope).split('|')[0]) >= 0;  // listes : le parti en majuscules, le titulaire tel quel ; sinon : « Prénom NOM » tel quel, le parti en majuscules
-    shown = shown.map(function (r) { return { name: lst ? r.name.toLocaleUpperCase('fr') : r.name, sub: lst ? (r.sub || '') : (r.sub || '').toLocaleUpperCase('fr'), n: r.n, pc: r.pc }; });
+    shown = shown.map(function (r) { return { name: lst ? r.name.toLocaleUpperCase('fr') : r.name, sub: [lst ? (r.sub || '') : (r.sub || '').toLocaleUpperCase('fr'), r.dec].filter(Boolean).join(' · '), n: r.n, pc: r.pc }; });
     if (!dry) {
       ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, ctx.canvas.height);
       ctx.fillStyle = C.navy; ctx.fillRect(0, 0, W, 190);
@@ -141,7 +141,7 @@
         if (!dry) {
           avatar(ctx, r, PAD, y + 4);
           ctx.fillStyle = C.ink; fit(ctx, r.name, '700', 36, 24, room); ctx.fillText(r.name, tx, y + 34);
-          var sub = (r.sub || '') + (r.tag ? ' · ' + r.tag : '');
+          var sub = [r.sub, r.dec, r.tag].filter(Boolean).join(' · ');
           ctx.fillStyle = C.ink3; fit(ctx, sub, '400', 26, 20, room); ctx.fillText(sub, tx, y + 62);
           ctx.textAlign = 'right'; ctx.fillStyle = C.navy; ctx.font = '700 40px ' + SANS; ctx.fillText(r.pc, W - PAD, y + 38); ctx.textAlign = 'left';
           ctx.fillStyle = C.track; ctx.fillRect(tx, y + 72, W - PAD - tx, 12);
@@ -191,7 +191,7 @@
 
   function textOf() {
     if (info.text) { return info.text + ' ' + info.link; }
-    var top = info.rows.filter(function (r) { return !r.fixed; }).slice(0, 3).map(function (r, i) { return (i + 1) + '. ' + r.name + ' ' + r.pc; }).join(' ; ');
+    var top = info.rows.filter(function (r) { return !r.fixed; }).slice(0, 3).map(function (r, i) { return (i + 1) + '. ' + r.name + (r.dec ? ' (' + r.dec + ')' : '') + ' ' + r.pc; }).join(' ; ');
     return t('sres.sh.txt', { s: info.title + (info.place ? ' · ' + info.place : ''), r: top }) + ' ' + info.link;
   }
   function b64(b) { return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(String(r.result).split(',')[1]); }; r.onerror = rej; r.readAsDataURL(b); }); }

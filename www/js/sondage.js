@@ -133,7 +133,7 @@
       h += '<fieldset class="poll-f" data-scope="' + esc(sc.scope) + '"' + (sc.multi ? ' data-max="' + sc.multi + '"' : '') + '><legend>' + esc(sc.title) + '</legend>' +
         (sc.multi ? '<p class="note-s poll-max">' + esc(t('poll.multi', { n: sc.multi })) + ' <b class="poll-cnt"></b></p>' : '') + '<ul class="rows poll-l">' +
         shuffled(sc).concat(FIXED.map(function (f) { return { c: f.c, n: f.n, s: '', fixed: true }; })).map(function (x) {
-          return '<li><label class="poll-o' + (x.fixed ? ' fx' : '') + '"><input type="' + type + '" name="r' + i + '" value="' + esc(x.c) + '"' + (x.fixed ? ' data-fixed="1"' : '') + (cur.indexOf(x.c) >= 0 ? ' checked' : '') + '>' + (x.cand ? A.avatar(x.cand) : '') + '<span class="poll-t"><b>' + esc(x.n) + '</b>' + (x.s ? '<span>' + esc(x.s) + '</span>' : '') + '</span></label></li>';
+          return '<li><label class="poll-o' + (x.fixed ? ' fx' : '') + '"><input type="' + type + '" name="r' + i + '" value="' + esc(x.c) + '"' + (x.fixed ? ' data-fixed="1"' : '') + (cur.indexOf(x.c) >= 0 ? ' checked' : '') + '>' + (x.cand ? A.avatar(x.cand) : '') + '<span class="poll-t"><b>' + esc(x.n) + '</b>' + (x.s ? '<span>' + esc(x.s) + '</span>' : '') + (x.cand ? A.decBadge(x.cand) : '') + '</span></label></li>';
         }).join('') + '</ul></fieldset>';
     });
     if (S.needSec) {
@@ -291,12 +291,14 @@
   A.pollSubOf = subOf;
   function avOf(sc, c) { var o = null; sc.opts.forEach(function (x) { if (x.c === c) { o = x; } }); return o && o.cand ? A.avatar(o.cand) : ''; }  // photo ou initiales du candidat (pas pour les listes de maire, CASEC, ASEC)
   A.pollAvOf = avOf;
+  function candOf(sc, c) { var o = null; sc.opts.forEach(function (x) { if (x.c === c) { o = x; } }); return (o && o.cand) || null; }  // null pour les listes et les choix « aucun », etc.
+  A.pollCandOf = candOf;
   A.pollSummary = function () { // choix de l'électeur, du président jusqu'au maire, pour la carte de partage
     var S = scopes(), items = [];
     S.list.forEach(function (sc) {
       var a = mine.answers[sc.scope];
       if (!a || ['pres', 'sen', 'dep', 'may'].indexOf(sc.scope.split('|')[0]) < 0) { return; }
-      items.push({ title: sc.title, names: [].concat(a.c).map(function (c) { return nameOf(sc, c); }) });
+      items.push({ title: sc.title, names: [].concat(a.c).map(function (c) { var d = A.decText(candOf(sc, c)); return nameOf(sc, c) + (d ? ' (' + d + ')' : ''); }) });
     });
     var l = S.loc;
     return { items: items, commune: l ? V.places[l.pi].n : '', dept: l ? V.deptNames[V.places[l.pi].d] : (mine.dept || '') };
@@ -321,7 +323,7 @@
         h += '<ul class="rank">' + rows.map(function (r) {
           var pc = Math.round(100 * r.n / d.total);
           var av = avOf(sc, r.c);
-          return '<li' + (r.c.charAt(0) === '~' ? '' : (['may', 'cas', 'asec'].indexOf(sc.scope.split('|')[0]) >= 0 ? ' class="upn"' : ' class="ups"')) + '><div class="rk hist-r"><span class="rk-l' + (av ? ' rk-w' : '') + '">' + av + '<span class="rk-t">' + esc(nameOf(sc, r.c)) + (subOf(sc, r.c) ? '<small class="rk-s">' + esc(subOf(sc, r.c)) + '</small>' : '') + (mineC.indexOf(r.c) >= 0 ? ' <span class="poll-me">✓ ' + esc(t('poll.mine')) + '</span>' : '') + '</span></span><span class="rk-b"><i style="width:' + Math.round(100 * r.n / mx) + '%"></i></span><span class="rk-n">' + pc.toLocaleString('fr-FR') + ' %</span></div></li>';
+          return '<li' + (r.c.charAt(0) === '~' ? '' : (['may', 'cas', 'asec'].indexOf(sc.scope.split('|')[0]) >= 0 ? ' class="upn"' : ' class="ups"')) + '><div class="rk hist-r"><span class="rk-l' + (av ? ' rk-w' : '') + '">' + av + '<span class="rk-t">' + esc(nameOf(sc, r.c)) + (subOf(sc, r.c) ? '<small class="rk-s">' + esc(subOf(sc, r.c)) + '</small>' : '') + A.decBadge(candOf(sc, r.c)) + (mineC.indexOf(r.c) >= 0 ? ' <span class="poll-me">✓ ' + esc(t('poll.mine')) + '</span>' : '') + '</span></span><span class="rk-b"><i style="width:' + Math.round(100 * r.n / mx) + '%"></i></span><span class="rk-n">' + pc.toLocaleString('fr-FR') + ' %</span></div></li>';
         }).join('') + '</ul>';
       }
       h += '</section>';

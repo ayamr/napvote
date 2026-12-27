@@ -46,7 +46,7 @@
       svg += '<polyline points="' + pts + '" fill="none" stroke="' + COLORS[k] + '" stroke-width="2"' + (DASH[k] ? ' stroke-dasharray="' + DASH[k] + '"' : '') + '/>';
     });
     svg += '</svg>';
-    var leg = '<ul class="sres-leg">' + names.map(function (c, k) { return '<li><i style="background:' + COLORS[k] + '"></i>' + esc(A.pollNameOf(sc, c)) + '</li>'; }).join('') + '</ul>';
+    var leg = '<ul class="sres-leg">' + names.map(function (c, k) { return '<li><i style="background:' + COLORS[k] + '"></i>' + esc(A.pollNameOf(sc, c)) + A.decBadge(A.pollCandOf(sc, c)) + '</li>'; }).join('') + '</ul>';
     var tab = '<div class="tw"><table class="ctab2"><thead><tr><th>' + esc(t('sres.day')) + '</th>' + names.map(function (c) { return '<th>' + esc(A.pollNameOf(sc, c)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
       recent(tr).days.slice().reverse().map(function (d) { return '<tr><td>' + esc(dayLabel(d.d)) + '</td>' + names.map(function (c) { return '<td class="mono">' + pct(d.c[c] || 0, d.t) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
     return svg + leg + '<p class="note-s">' + esc(t('sres.evoNote')) + '</p>' + tab;
@@ -72,7 +72,7 @@
     function row(r, i) {
       var fixed = r.c.charAt(0) === '~';
       var av = A.pollAvOf ? A.pollAvOf(sc, r.c) : '';
-      return '<li' + (fixed ? '' : (['may', 'cas', 'asec'].indexOf(sc.scope.split('|')[0]) >= 0 ? ' class="upn"' : ' class="ups"')) + '><div class="rk hist-r' + (i === 0 && !fixed ? ' win' : '') + '"><span class="rk-l' + (av ? ' rk-w' : '') + '">' + av + '<span class="rk-t">' + esc(A.pollNameOf(sc, r.c)) + (A.pollSubOf(sc, r.c) ? '<small class="rk-s">' + esc(A.pollSubOf(sc, r.c)) + '</small>' : '') + '</span></span><span class="rk-b"><i style="width:' + Math.round(100 * r.n / mx) + '%"></i></span><span class="rk-n">' + pct(r.n, tot) + ' <small>' + esc(t('sres.n', { n: fmt(r.n) })) + '</small></span></div></li>';
+      return '<li' + (fixed ? '' : (['may', 'cas', 'asec'].indexOf(sc.scope.split('|')[0]) >= 0 ? ' class="upn"' : ' class="ups"')) + '><div class="rk hist-r' + (i === 0 && !fixed ? ' win' : '') + '"><span class="rk-l' + (av ? ' rk-w' : '') + '">' + av + '<span class="rk-t">' + esc(A.pollNameOf(sc, r.c)) + (A.pollSubOf(sc, r.c) ? '<small class="rk-s">' + esc(A.pollSubOf(sc, r.c)) + '</small>' : '') + A.decBadge(A.pollCandOf(sc, r.c)) + '</span></span><span class="rk-b"><i style="width:' + Math.round(100 * r.n / mx) + '%"></i></span><span class="rk-n">' + pct(r.n, tot) + ' <small>' + esc(t('sres.n', { n: fmt(r.n) })) + '</small></span></div></li>';
     }
     h += '<ol class="rank sres-rank">' + rows.slice(0, TOP).map(row).join('') + '</ol>';
     if (rows.length > TOP) { h += '<details class="sec"><summary><span>' + esc(t('sres.more', { n: rows.length - TOP })) + '</span></summary><ol class="rank sres-rank" start="' + (TOP + 1) + '">' + rows.slice(TOP).map(function (r, i) { return row(r, TOP + i); }).join('') + '</ol></details>'; }
@@ -129,7 +129,7 @@
     var sc = S.list.filter(function (x) { return x.scope === scope; })[0]; if (!sc) { return null; }
     var d = data.scopes[scope] || { total: 0 };
     return { scope: scope, title: sc.title, place: placeName(curLoc()), total: d.total, adj: d.adj || 0, asof: (data.raw ? data.at : data.asof) || '', multi: sc.multi || 0, link: linkFor(scope),
-      rows: rowsOf(sc).filter(function (r) { return r.n > 0; }).map(function (r) { return { name: A.pollNameOf(sc, r.c), sub: A.pollSubOf(sc, r.c), n: r.n, pc: pct(r.n, d.total), fixed: r.c.charAt(0) === '~' }; }) };
+      rows: rowsOf(sc).filter(function (r) { return r.n > 0; }).map(function (r) { return { name: A.pollNameOf(sc, r.c), sub: A.pollSubOf(sc, r.c), dec: A.decText(A.pollCandOf(sc, r.c)), n: r.n, pc: pct(r.n, d.total), fixed: r.c.charAt(0) === '~' }; }) };
   };
 
   function copy(u) {

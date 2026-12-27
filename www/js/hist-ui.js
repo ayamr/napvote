@@ -52,7 +52,7 @@
     if (late && c.e.src) { h += '<p class="note-s">' + esc(SRC[c.e.src]) + '.' + (c.why0 ? ' Situation fin 2015 : ' + esc(c.why0.replace(/\.$/, '')) + '.' : '') + '</p>'; }
     if (ctx.back) {
       if (ctx.back.length) {
-        h += '<div class="hc-n"><b>Déjà candidats en 2015 et de nouveau en lice :</b> ' + ctx.back.map(function (x) { return '<button type="button" class="lnk inl" data-c="' + x.i + '">' + esc(x.pre + ' ' + x.nom) + '</button>'; }).join(', ') + '</div>';
+        h += '<div class="hc-n"><b>Déjà candidats en 2015 et de nouveau en lice :</b> ' + ctx.back.map(function (x) { return '<button type="button" class="lnk inl" data-c="' + x.i + '">' + esc(x.pre + ' ' + x.nom) + '</button>' + A.decBadge(x); }).join(', ') + '</div>';
       }
     }
     return h + '</div>';

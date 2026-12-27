@@ -292,6 +292,7 @@ input::placeholder{ color:var(--ink-3); }
 .bio-b{ margin-left:8px; font-size:.8125rem; font-weight:600; color:var(--brand); text-decoration:underline; text-underline-offset:3px; }
 .dec{ display:inline-block; margin-left:8px; padding:1px 7px; border-radius:4px; font-size:.8125rem; font-weight:700; }
 .dec-m{ display:block; margin-top:12px; } .dec-m b{ display:block; margin-bottom:4px; } .dec-m q{ overflow-wrap:anywhere; }
+.poll-t .dec{ align-self:flex-start; margin:4px 0 0; } .rk-s + .dec{ margin:4px 0 0; } .sres-leg .dec{ margin-left:6px; } .chg-l li .dec{ display:inline-block; margin-left:8px; }
 .dec.d1{ color:var(--ok); box-shadow:inset 0 0 0 1px currentColor; }
 .dec.d2{ background:var(--warn-bg); color:var(--warn-ink); }
 .dec.d3{ color:var(--ink-3); box-shadow:inset 0 0 0 1px var(--line); }

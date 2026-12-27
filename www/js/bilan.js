@@ -17,6 +17,12 @@
   /* dans une phrase : « Wilner Joseph », pas « Wilner JOSEPH » (les listes gardent « Prénom NOM », comme le reste du site) */
   function whoT(r) { return (r[0] + ' ' + r[1].toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu, function (m, a, b) { return a + b.toUpperCase(); })).trim(); }
   function party(r) { return r[2] >= 0 ? D.parties[r[2]] : ''; }
+  /* décision du CEP, connue après l'arrêté du bilan : on retrouve le candidat par son nom */
+  function cand(r, po, place) { return A.findCand(po, r[0], r[1], place); }
+  function dec(r, po, place) { return A.decText(cand(r, po, place)) || ''; }
+  function low(d) { return d.charAt(0).toLowerCase() + d.slice(1); }
+  function withDec(txt, r, po) { var d = dec(r, po); return d ? txt + ' (' + low(d) + ')' : txt; }
+  function withParty(r, po) { return whoT(r) + ' (' + [party(r), low(dec(r, po))].filter(Boolean).join(', ') + ')'; }
   var FEW = 30;
 
   /* ---------- onglets : bilan figé / sondage relancé ---------- */
@@ -72,9 +78,9 @@
   /* ---------- briques ---------- */
   function avatar(r, po) { return A.avatar({ pre: r[0], nom: r[1], po: po }); }
   /* une ligne de classement : photo ou initiales, nom, parti, part ; la barre est dessinée au défilement */
-  function row(r, tot, mx, po, tag) {
+  function row(r, tot, mx, po, tag, place) {
     var w = mx ? Math.max(0.004, r[3] / mx) : 0;
-    return '<li class="bl-r"><span class="bl-av">' + avatar(r, po) + '</span><span class="bl-nm"><b>' + esc(who(r)) + '</b><small>' + esc(party(r)) + (tag ? ' · <em>' + esc(tag) + '</em>' : '') + '</small></span>' +
+    return '<li class="bl-r"><span class="bl-av">' + avatar(r, po) + '</span><span class="bl-nm"><b>' + esc(who(r)) + '</b><small>' + esc(party(r)) + (tag ? ' · <em>' + esc(tag) + '</em>' : '') + A.decBadge(cand(r, po, place)) + '</small></span>' +
       '<span class="bl-v">' + pc(r[3], tot) + '</span><span class="bl-b" aria-hidden="true"><i style="--w:' + w.toFixed(4) + '"></i></span></li>';
   }
 
@@ -113,7 +119,7 @@
     var people = D.people || {}, all = people.all || tot, h1 = $('bl-h1'), hp = esc(tt('bl.h1', { n: '§' })).split('§');
     h1.removeAttribute('data-i18n'); h1.innerHTML = hp[0] + '<span class="bl-num"></span>' + hp[1]; countUp(h1.querySelector('.bl-num'), all);
     var majD = Math.floor(dep.units / 2) + 1, majS = Math.floor(sen.units * 3 / 2) + 1, topSen = sen.seats[0] || [0, 0];
-    setText('bl-key', (topDep && topDep[1] < majD && topSen[1] < majS) ? 'bl.key.a' : 'bl.key.b', { pn: fmt(tot), w: whoT(lead) + ' (' + party(lead) + ')', wp: pc(lead[3], tot), s: whoT(second), sp: pc(second[3], tot), th: whoT(third), tp: pc(third[3], tot), party: pName,
+    setText('bl-key', (topDep && topDep[1] < majD && topSen[1] < majS) ? 'bl.key.a' : 'bl.key.b', { pn: fmt(tot), w: withParty(lead, 0), wp: pc(lead[3], tot), s: withDec(whoT(second), second, 0), sp: pc(second[3], tot), th: withDec(whoT(third), third, 0), tp: pc(third[3], tot), party: pName,
       dn: topDep ? topDep[1] : 0, dt: dep.units, sn: senOf[topDep ? topDep[0] : -1] || 0, st: sen.units * 3 });
     setText('bl-key2', 'bl.key2', { d: dayLong(D.day), h: hh });
 
@@ -158,7 +164,7 @@
     $('bl-presdept').innerHTML = Object.keys(P.depts).map(function (d) {
       var x = P.depts[d], r = x.rows[0];
       if (!r || !x.total) { return '<li class="bl-l"><span class="bl-ln">' + esc(d) + '</span><span class="bl-lw">–</span></li>'; }
-      return '<li class="bl-l"><span class="bl-ln">' + esc(d) + '</span><span class="bl-lw"><span class="bl-av">' + avatar(r, 0) + '</span><span><b>' + esc(who(r)) + '</b><small>' + esc(party(r)) + '</small></span></span><span class="bl-lv">' + pc(r[3], x.total) + '</span></li>';
+      return '<li class="bl-l"><span class="bl-ln">' + esc(d) + '</span><span class="bl-lw"><span class="bl-av">' + avatar(r, 0) + '</span><span><b>' + esc(who(r)) + '</b><small>' + esc(party(r)) + A.decBadge(cand(r, 0)) + '</small></span></span><span class="bl-lv">' + pc(r[3], x.total) + '</span></li>';
     }).join('');
 
     /* 4. le parlement simulé */
@@ -215,20 +221,20 @@
     if (!out || !D) { return; }
     if (!loc) { out.innerHTML = '<p class="empty">' + esc(tt('bl.s5.none')) + '</p>'; return; }
     var dn = V.deptNames[V.places[loc.pi].d], h = '<p class="bl-where"><b>' + esc(V.places[loc.pi].n) + '</b> · ' + esc(dn) + '</p>';
-    function block(title, u, take, po, tag, all) {
+    function block(title, u, take, po, tag, all, place) {
       var s = '<section class="bl-cb"><h3 class="bl-h3">' + esc(title) + '</h3>';
       if (!u || !u.total) { return s + '<p class="empty">' + esc(tt('bl.s5.empty')) + '</p></section>'; }
       s += '<p class="note-s">' + esc(tt('bl.s5.n', { n: fmt(u.total) })) + '</p><ol class="bl-rk">';
       var rows = u.rows.slice(0, take), mx = rows.length ? rows[0][3] : 1;
-      rows.forEach(function (r, i) { s += row(r, u.total, mx, po, tag && (all || i === 0) ? tt(tag) : ''); });
+      rows.forEach(function (r, i) { s += row(r, u.total, mx, po, tag && (all || i === 0) ? tt(tag) : '', place); });
       return s + '</ol></section>';
     }
     h += block(tt('bl.s5.pres', { d: dn }), D.pres.depts[dn], 3, 0, '');
-    h += block(tt('bl.s5.sen', { d: dn }), D.sen[dn], 3, 1, 'bl.s5.winS', true);
+    h += block(tt('bl.s5.sen', { d: dn }), D.sen[dn], 3, 1, 'bl.s5.winS', true, dn);
     var seen = {};
     A.byPlace[loc.pi].forEach(function (c) { if (c.po === 2 && c.lo >= 0 && !seen[c.lo]) { seen[c.lo] = V.locs[c.lo].l; } });
     var los = Object.keys(seen).map(Number).sort(function (a, b) { return seen[a].localeCompare(seen[b], 'fr'); });
-    los.forEach(function (lo) { h += block(tt('bl.s5.dep', { c: seen[lo] }), D.dep[norm(seen[lo])], 3, 2, 'bl.s5.win'); });
+    los.forEach(function (lo) { h += block(tt('bl.s5.dep', { c: seen[lo] }), D.dep[norm(seen[lo])], 3, 2, 'bl.s5.win', false, seen[lo]); });
     h += '<p class="bl-share"><button type="button" class="btn" data-bl-share="c">' + esc(tt('bl.share.cb')) + '</button></p>';
     h += '<p class="note-s">' + esc(tt('bl.s5.local')) + ' <button type="button" class="lnk inl" data-bl-tab="l">' + esc(tt('bl.s5.localgo')) + '</button></p>';
     out.innerHTML = h;
@@ -244,26 +250,26 @@
     var rows = D.pres.rows, tot = D.pres.total;
     if (b.getAttribute('data-bl-share') === 'c' && A.loc() && A.shareCard) { communeCard(A.loc()); return; }
     A.shareCard ? A.shareCard({ scope: 'pres', title: tt('bl.card.t'), place: tt('bl.card.p', { n: fmt((D.people && D.people.all) || tot) }), total: tot, adj: 0, asof: D.asof, multi: 0, link: SITE,
-      rows: rows.map(function (r) { return { name: who(r), sub: party(r), n: r[3], pc: pc(r[3], tot), fixed: false }; }) })
-      : A.share({ title: tt('bl.share.t'), text: tt('bl.share.a', { n: fmt((D.people && D.people.all) || tot), w: whoT(rows[0]) }), url: SITE });
+      rows: rows.map(function (r) { return { name: who(r), sub: party(r), dec: dec(r, 0), n: r[3], pc: pc(r[3], tot), fixed: false }; }) })
+      : A.share({ title: tt('bl.share.t'), text: tt('bl.share.a', { n: fmt((D.people && D.people.all) || tot), w: withDec(whoT(rows[0]), rows[0], 0) }), url: SITE });
   });
 
   /* carte « ma commune » : présidentielle et Sénat du département, députés de la circonscription, maire de la commune, chacun avec la photo ou les initiales */
   function communeCard(loc) {
     var dn = V.deptNames[V.places[loc.pi].d], cm = V.places[loc.pi].n, secs = [];
     function ini(r) { return (r[0].charAt(0) + r[1].charAt(0)).toUpperCase(); }
-    function srow(r, po, tag, tot) {
+    function srow(r, po, tag, tot, place) {
       var ph = po === 0 ? A.photoOf({ nom: r[1], pre: r[0], po: 0 }) : null;
-      return { name: who(r), sub: party(r), tag: tag ? tt(tag) : '', n: r[3], pc: pc(r[3], tot), ini: ini(r), photo: ph ? ph.f : '' };
+      return { name: who(r), sub: party(r), dec: dec(r, po, place), tag: tag ? tt(tag) : '', n: r[3], pc: pc(r[3], tot), ini: ini(r), photo: ph ? ph.f : '' };
     }
-    function add(title, u, po, tag, all, n) {
-      if (u && u.total && u.rows.length) { secs.push({ title: title, total: u.total, rows: u.rows.slice(0, n || 2).map(function (r, i) { return srow(r, po, tag && (all || i === 0) ? tag : '', u.total); }) }); }
+    function add(title, u, po, tag, all, n, place) {
+      if (u && u.total && u.rows.length) { secs.push({ title: title, total: u.total, rows: u.rows.slice(0, n || 2).map(function (r, i) { return srow(r, po, tag && (all || i === 0) ? tag : '', u.total, place); }) }); }
     }
     add(tt('bl.s5.pres', { d: dn }), D.pres.depts[dn], 0, '');
-    add(tt('bl.card.sen', { d: dn }), D.sen[dn], 1, 'bl.s5.winS', true, 3);  // trois sièges de sénateur par département
+    add(tt('bl.card.sen', { d: dn }), D.sen[dn], 1, 'bl.s5.winS', true, 3, dn);  // trois sièges de sénateur par département
     var seen = {};
     A.byPlace[loc.pi].forEach(function (c) { if (c.po === 2 && c.lo >= 0 && !seen[c.lo]) { seen[c.lo] = V.locs[c.lo].l; } });
-    Object.keys(seen).map(Number).sort(function (a, b) { return seen[a].localeCompare(seen[b], 'fr'); }).slice(0, 2).forEach(function (lo) { add(tt('bl.s5.dep', { c: seen[lo] }), D.dep[norm(seen[lo])], 2, 'bl.s5.win'); });
+    Object.keys(seen).map(Number).sort(function (a, b) { return seen[a].localeCompare(seen[b], 'fr'); }).slice(0, 2).forEach(function (lo) { add(tt('bl.s5.dep', { c: seen[lo] }), D.dep[norm(seen[lo])], 2, 'bl.s5.win', false, 0, seen[lo]); });
     /* le maire n'est pas dans le bilan figé (les scrutins locaux n'ont pas été remis à zéro) : résultats en cours, si le service répond */
     var mayor = Promise.resolve(null);
     if (A.pollScopes && A.pollPost) {
@@ -283,7 +289,7 @@
       if (m) { secs.push(m); }
       var x = D.pres.depts[dn], lead = x && x.rows[0];
       A.shareCard({ scope: 'commune', title: cm, place: dn + ' · ' + tt('sres.sh.asof', { d: dayLong(D.day) }), sections: secs, link: SITE,
-        text: lead ? tt('bl.share.c', { d: dn, w: whoT(lead), p: pc(lead[3], x.total) }) : tt('bl.share.t') });
+        text: lead ? tt('bl.share.c', { d: dn, w: withDec(whoT(lead), lead, 0), p: pc(lead[3], x.total) }) : tt('bl.share.t') });
     });
   }
 

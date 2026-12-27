@@ -175,7 +175,7 @@
 
   /* ---------- panel ---------- */
   function candLi(c) {
-    return '<li class="cr' + (S.flash === c.i ? ' flash' : '') + '" data-c="' + c.i + '"><span class="cr-n"><span class="pr">' + esc(c.pre) + '</span> <b>' + esc(c.nom) + '</b>' + A.bioBadge(c) + '</span><span class="pt">' + esc(PARTIES[c.pa]) + '</span></li>';
+    return '<li class="cr' + (S.flash === c.i ? ' flash' : '') + '" data-c="' + c.i + '"><span class="cr-n"><span class="pr">' + esc(c.pre) + '</span> <b>' + esc(c.nom) + '</b>' + A.decBadge(c) + A.bioBadge(c) + '</span><span class="pt">' + esc(PARTIES[c.pa]) + '</span></li>';
   }
   function candList(list) { return '<ul class="cl">' + list.map(candLi).join('') + '</ul>'; }
   function byParty(list) {
@@ -189,7 +189,7 @@
     return byParty(list).map(function (g) {
       return '<div class="tk"><div class="tk-h"><button type="button" class="pt pt-b" data-act="party" data-i="' + g.pa + '" title="Voir ce parti sur la carte">' + esc(PARTIES[g.pa]) + '</button><span class="tk-n">' + plural(g.cs.length, 'candidat', 'candidats') + '</span></div><ul class="cl">' +
         g.cs.map(function (c) {
-          return '<li class="cr' + (S.flash === c.i ? ' flash' : '') + '" data-c="' + c.i + '"><span class="cr-n"><span class="pr">' + esc(c.pre) + '</span> <b>' + esc(c.nom) + '</b>' + A.bioBadge(c) + '</span><span class="ps">' + esc(posShort(c.ps)) + '</span></li>';
+          return '<li class="cr' + (S.flash === c.i ? ' flash' : '') + '" data-c="' + c.i + '"><span class="cr-n"><span class="pr">' + esc(c.pre) + '</span> <b>' + esc(c.nom) + '</b>' + A.decBadge(c) + A.bioBadge(c) + '</span><span class="ps">' + esc(posShort(c.ps)) + '</span></li>';
         }).join('') + '</ul></div>';
     }).join('');
   }
