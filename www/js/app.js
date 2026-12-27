@@ -39,7 +39,7 @@
   /* ---------- shared data ---------- */
   var P = V.places;
   var C = V.cands.map(function (a, i) {
-    var c = { i: i, nom: a[0], pre: a[1], f: a[2], po: a[3], ps: a[4], d: a[5], pa: a[6], lo: a[7], sc: a[8] };
+    var c = { i: i, nom: a[0], pre: a[1], f: a[2], po: a[3], ps: a[4], d: a[5], pa: a[6], lo: a[7], sc: a[8], st: a[9] || 0 };
     c.q = norm(c.pre + ' ' + c.nom + ' ' + c.nom + ' ' + c.pre);
     return c;
   });
@@ -92,11 +92,18 @@
     if (ph) { return '<img class="' + cls + ' ph" src="' + esc(ph.f) + '" alt="" decoding="async" width="' + (big ? 112 : 44) + '" height="' + (big ? 112 : 44) + '">'; }
     return '<span class="' + cls + '" aria-hidden="true">' + esc((c.pre.charAt(0) + c.nom.charAt(0)).toUpperCase()) + '</span>';
   };
+  /* décision du CEP (liste préliminaire) : 1 agréé, 2 absent de la liste, 3 circonscription non publiée */
+  var hasMotifs = !!(V.motifs && Object.keys(V.motifs).length);  // sans fichier de motifs, on écrit seulement « Non agréé »
+  function decText(c) {
+    var k = c.st === 1 ? 'dec.ok' : (c.st === 2 ? (hasMotifs && !V.motifs[c.i] ? 'dec.nm' : 'dec.no') : '');
+    return t(k ? k + (c.f ? '.f' : '') : 'dec.np');
+  }
+  API.decBadge = function (c) { return c.st ? '<span class="dec d' + c.st + '">' + esc(decText(c)) + '</span>' : ''; };
   /* une ligne de liste : marge (coche) + nom + précisions ; o.sub = texte sous le nom, o.act = html à droite */
   API.row = function (c, o) {
     o = o || {};
     return '<li class="cc' + (API.isFav(c) ? ' on' : '') + '" data-c="' + c.i + '" tabindex="0">' + API.mark(c) + API.avatar(c) +
-      '<span class="cc-t"><b class="nm">' + esc(c.pre) + ' ' + esc(c.nom) + '</b><span class="cc-s"><span class="pt">' + esc(V.parties[c.pa]) + '</span>' + (o.sub ? ' · ' + esc(o.sub) : '') + API.bioBadge(c) + '</span></span>' + (o.act || '') + '</li>';
+      '<span class="cc-t"><b class="nm">' + esc(c.pre) + ' ' + esc(c.nom) + '</b><span class="cc-s"><span class="pt">' + esc(V.parties[c.pa]) + '</span>' + (o.sub ? ' · ' + esc(o.sub) : '') + API.decBadge(c) + API.bioBadge(c) + '</span></span>' + (o.act || '') + '</li>';
   };
   document.addEventListener('click', function (e) {
     var s = e.target.closest ? e.target.closest('[data-star]') : null;
@@ -466,6 +473,12 @@
     var h = '<div class="f-head">' + API.avatar(c, true) + '<h2 id="f-title">' + esc(c.pre) + ' ' + esc(c.nom) + '</h2></div>';
     if (phc && phc.a) { h += '<p class="f-credit">' + esc(t('photo.credit')) + ' ' + esc(phc.a) + ', ' + esc(phc.l) + ' · <a href="' + esc(phc.u) + '" target="_blank" rel="noopener noreferrer">Wikimedia Commons</a></p>'; }
     h += '<div class="f-chips"><span class="pt">' + esc(V.parties[c.pa]) + '</span><span class="f-g">' + esc(V.postes[c.po]) + ' · ' + esc(c.po === 0 ? t('c.national') : where) + '</span>' + (c.po >= 3 ? '<span class="f-g">' + esc(V.pos[c.ps]) + '</span>' : '') + (b && b.group ? '<span class="f-g">' + esc(b.group) + '</span>' : '') + (b && b.born ? '<span class="f-g">Né en ' + esc(b.born) + '</span>' : '') + '</div>';
+    if (c.st && V.dec) {
+      var motif = V.motifs && V.motifs[c.i];
+      h += '<div class="notice' + (c.st === 1 ? ' info' : '') + '"><b>' + esc(decText(c)) + '.</b> ' + esc(t('dec.note.' + c.st, { d: longDate(V.dec.d) })) +
+        ' <a href="' + esc(V.dec.u) + '" target="_blank" rel="noopener noreferrer">' + esc(t('dec.src')) + '</a>' +
+        (motif ? '<span class="dec-m"><b>' + esc(t('dec.motif')) + '</b><q lang="fr">' + esc(motif) + '</q></span>' : '') + '</div>';
+    }
     h += '<div class="f-acts"><button type="button" class="btn sm' + (API.isFav(c) ? ' on' : '') + '" data-ffav="' + c.i + '">' + esc(t(API.isFav(c) ? 'f.fav.on' : 'f.fav.add')) + '</button><button type="button" class="btn sm ghost" data-fshare="' + c.i + '">' + esc(t('f.share')) + '</button></div>';
     if (b) {
       h += '<p class="f-sum">' + esc(b.sum) + '</p>';
