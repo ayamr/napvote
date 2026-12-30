@@ -92,10 +92,9 @@
     if (ph) { return '<img class="' + cls + ' ph" src="' + esc(ph.f) + '" alt="" decoding="async" width="' + (big ? 112 : 44) + '" height="' + (big ? 112 : 44) + '">'; }
     return '<span class="' + cls + '" aria-hidden="true">' + esc((c.pre.charAt(0) + c.nom.charAt(0)).toUpperCase()) + '</span>';
   };
-  /* décision du CEP (liste préliminaire) : 1 agréé, 2 absent de la liste, 3 circonscription non publiée */
-  var hasMotifs = !!(V.motifs && Object.keys(V.motifs).length);  // sans fichier de motifs, on écrit seulement « Non agréé »
+  /* décision du CEP (liste préliminaire) : 1 agréé, 2 non agréé (motif de rejet connu), 3 pas encore statué */
   function decText(c) {
-    var k = c.st === 1 ? 'dec.ok' : (c.st === 2 ? (hasMotifs && !V.motifs[c.i] ? 'dec.nm' : 'dec.no') : '');
+    var k = c.st === 1 ? 'dec.ok' : (c.st === 2 ? 'dec.no' : '');
     return t(k ? k + (c.f ? '.f' : '') : 'dec.np');
   }
   API.decBadge = function (c) { return c && c.st ? '<span class="dec d' + c.st + '">' + esc(decText(c)) + '</span>' : ''; };
@@ -489,8 +488,9 @@
     h += '<div class="f-chips"><span class="pt">' + esc(V.parties[c.pa]) + '</span><span class="f-g">' + esc(V.postes[c.po]) + ' · ' + esc(c.po === 0 ? t('c.national') : where) + '</span>' + (c.po >= 3 ? '<span class="f-g">' + esc(V.pos[c.ps]) + '</span>' : '') + (b && b.group ? '<span class="f-g">' + esc(b.group) + '</span>' : '') + (b && b.born ? '<span class="f-g">Né en ' + esc(b.born) + '</span>' : '') + '</div>';
     if (c.st && V.dec) {
       var motif = V.motifs && V.motifs[c.i];
-      h += '<div class="notice' + (c.st === 1 ? ' info' : '') + '"><b>' + esc(decText(c)) + '.</b> ' + esc(t('dec.note.' + c.st, { d: longDate(V.dec.d) })) +
-        ' <a href="' + esc(V.dec.u) + '" target="_blank" rel="noopener noreferrer">' + esc(t('dec.src')) + '</a>' +
+      var late = (V.dec.i2 && V.dec.i2[c.i]) || 0;  // 1 : liste complémentaire du 29 ; 2 : publiée sur les réseaux du CEP (pas de lien)
+      h += '<div class="notice' + (c.st !== 2 ? ' info' : '') + '"><b>' + esc(decText(c)) + '.</b> ' + esc(t('dec.note.' + c.st + (late === 2 && c.st !== 3 ? 'r' : ''), { d: longDate(late ? V.dec.d2 : V.dec.d) })) +
+        (late === 2 ? '' : ' <a href="' + esc(late ? V.dec.u2 : V.dec.u) + '" target="_blank" rel="noopener noreferrer">' + esc(t('dec.src')) + '</a>') +
         (motif ? '<span class="dec-m"><b>' + esc(t('dec.motif')) + '</b><q lang="fr">' + esc(motif) + '</q></span>' : '') + '</div>';
     }
     h += '<div class="f-acts"><button type="button" class="btn sm' + (API.isFav(c) ? ' on' : '') + '" data-ffav="' + c.i + '">' + esc(t(API.isFav(c) ? 'f.fav.on' : 'f.fav.add')) + '</button><button type="button" class="btn sm ghost" data-fshare="' + c.i + '">' + esc(t('f.share')) + '</button></div>';
@@ -540,7 +540,7 @@
       var fv = e.target.closest('[data-ffav]');
       if (fv) { var cc = C[+fv.getAttribute('data-ffav')]; API.toggleFav(cc); API.openFiche(cc.i); return; }
       var sh = e.target.closest('[data-fshare]');
-      if (sh) { var c3 = C[+sh.getAttribute('data-fshare')]; API.share({ title: c3.pre + ' ' + c3.nom, text: c3.pre + ' ' + c3.nom + ' — candidat ' + V.postes[c3.po] + ' (' + V.parties[c3.pa] + '), ' + API.where(c3) + '.' + (API.decText(c3) ? ' ' + API.decText(c3) + ' (liste préliminaire du CEP).' : '') + ' Sur NapVote.', url: location.href.split('#')[0] }); return; }
+      if (sh) { var c3 = C[+sh.getAttribute('data-fshare')]; API.share({ title: c3.pre + ' ' + c3.nom, text: c3.pre + ' ' + c3.nom + ' — candidat ' + V.postes[c3.po] + ' (' + V.parties[c3.pa] + '), ' + API.where(c3) + '.' + (API.decText(c3) ? ' ' + API.decText(c3) + (c3.st === 3 ? '.' : ' (liste préliminaire du CEP).') : '') + ' Sur NapVote.', url: location.href.split('#')[0] }); return; }
       var m = e.target.closest('[data-fmap]');
       if (m) { var ci = +m.getAttribute('data-fmap'); dlg.close(); show('carte'); API.withMap(function () { window.VVMap.pickCandidate(ci); }); return; }
       var bl = e.target.closest('[data-fbul]');

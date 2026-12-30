@@ -173,12 +173,14 @@ for k in sorted(sec_idx,key=lambda k:(k[0],secrank(k[1]),k[1])):
     nm=re.sub(r"^(\d+)(ème|ère|e|er)\s+Section\s*","",k[1],flags=re.I)
     secs.append({"n":k[1].strip(),"c":loc_of(k[0]),"s":nm.strip()})
 # ---- décisions du CEP (liste préliminaire des agréés), gardées à part pour survivre aux nouvelles collectes
-# 0 = pas de décision pour ce poste ; 1 = sur la liste ; 2 = absent de la liste ; 3 = circonscription absente du fichier du CEP
+# 0 = pas de décision pour ce poste ; 1 = sur la liste ; 2 = absent de la liste, avec motif de rejet ; 3 = absent de la liste, sans motif : le CEP n'a pas encore statué
 DEC=json.load(open("decisions_cep.json",encoding="utf-8")) if os.path.exists("decisions_cep.json") else None
 def dkey(poste,lieu,nom,pre): return (poste,lieu)+tuple(re.sub(r"[^a-z0-9]","",norm(x)) for x in (nom,pre))
 AGREES={dkey(*a) for a in DEC["agrees"]} if DEC else set()
-SANS_PAGE=set(DEC["sans_page"]) if DEC else set()
 dec_seen=set()
+COMPL=(DEC or {}).get("complement") or {}
+COMPL_C=set(COMPL.get("circonscriptions",[])); compl_i={}
+RESEAUX_C=set(((DEC or {}).get("complement_reseaux") or {}).get("circonscriptions",[]))
 # motifs de rejet : fichier facultatif ; sans lui, seules les mentions agréé / non agréé sont publiées
 MOTIFS={dkey(*a[:4]):a[4] for a in json.load(open("motifs_cep.json",encoding="utf-8"))["motifs"]} if os.path.exists("motifs_cep.json") else {}
 motifs={}; motifs_seen=set()
@@ -186,10 +188,12 @@ def decision(r):
     po=r["Poste"]
     if not DEC or po not in DEC["postes"]: return 0
     lieu="National" if po=="Président" else (r["Département"] if po=="Sénateur" else r["Commune"])
+    if po=="Député" and lieu in COMPL_C: compl_i[len(cands)]=1
+    if po=="Député" and lieu in RESEAUX_C: compl_i[len(cands)]=2
     k=dkey(po,lieu,r["Nom"],r["Prénom"])
     if k in AGREES: dec_seen.add(k); return 1
     if k in MOTIFS: motifs_seen.add(k); motifs[len(cands)]=MOTIFS[k]; return 2
-    return 3 if po=="Député" and lieu in SANS_PAGE else 2
+    return 3
 
 cands=[]
 for r in rows:
@@ -197,11 +201,11 @@ for r in rows:
                   DEPTS.index(r["Département"]) if r["Département"] in DEPTS else -1,PARTIES.index(r["Parti politique"]),loc_of(r["Commune"]),sec_idx[(r["Commune"],r["Section"])] if r["Section"] else -1,decision(r)])
 if DEC:
     nd=collections.Counter(c[9] for c in cands)
-    print("décisions : agréés",nd[1],"| non agréés",nd[2],"| non publiés",nd[3])
+    print("décisions : agréés",nd[1],"| non agréés",nd[2],"| pas encore statué",nd[3])
     print("motifs de rejet rattachés :",len(motifs_seen),"sur",len(MOTIFS))
     if set(MOTIFS)-motifs_seen: print("ATTENTION : motifs non rattachés :",sorted(set(MOTIFS)-motifs_seen))
     if AGREES-dec_seen: print("ATTENTION : agréés du CEP introuvables dans les candidats :",sorted(AGREES-dec_seen))
-VV={"H":H,"W":W,"postes":POSTES,"pos":POS,"parties":PARTIES,"deptNames":DEPT_NAMES,"places":places,"depts":depts,"locs":locs,"secs":secs,"cands":cands,"collected":COLLECTED,"dec":{"d":DEC["date"],"u":DEC["url"]} if DEC else None,"motifs":motifs,"proj":{"x0":round(x0,8),"y0":round(y0,8),"s":round(scale,4),"pad":12}}
+VV={"H":H,"W":W,"postes":POSTES,"pos":POS,"parties":PARTIES,"deptNames":DEPT_NAMES,"places":places,"depts":depts,"locs":locs,"secs":secs,"cands":cands,"collected":COLLECTED,"dec":{"d":DEC["date"],"u":DEC["url"],"d2":COMPL.get("date"),"u2":COMPL.get("url"),"i2":compl_i} if DEC else None,"motifs":motifs,"proj":{"x0":round(x0,8),"y0":round(y0,8),"s":round(scale,4),"pad":12}}
 import hashlib,os
 os.makedirs("_build",exist_ok=True)
 STATIC=["H","W","postes","deptNames","places","depts","proj"]
