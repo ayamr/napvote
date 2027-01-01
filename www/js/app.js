@@ -488,9 +488,9 @@
     h += '<div class="f-chips"><span class="pt">' + esc(V.parties[c.pa]) + '</span><span class="f-g">' + esc(V.postes[c.po]) + ' · ' + esc(c.po === 0 ? t('c.national') : where) + '</span>' + (c.po >= 3 ? '<span class="f-g">' + esc(V.pos[c.ps]) + '</span>' : '') + (b && b.group ? '<span class="f-g">' + esc(b.group) + '</span>' : '') + (b && b.born ? '<span class="f-g">Né en ' + esc(b.born) + '</span>' : '') + '</div>';
     if (c.st && V.dec) {
       var motif = V.motifs && V.motifs[c.i];
-      var late = (V.dec.i2 && V.dec.i2[c.i]) || 0;  // 1 : liste complémentaire du 29 ; 2 : publiée sur les réseaux du CEP (pas de lien)
-      h += '<div class="notice' + (c.st !== 2 ? ' info' : '') + '"><b>' + esc(decText(c)) + '.</b> ' + esc(t('dec.note.' + c.st + (late === 2 && c.st !== 3 ? 'r' : ''), { d: longDate(late ? V.dec.d2 : V.dec.d) })) +
-        (late === 2 ? '' : ' <a href="' + esc(late ? V.dec.u2 : V.dec.u) + '" target="_blank" rel="noopener noreferrer">' + esc(t('dec.src')) + '</a>') +
+      var late = (V.dec.i2 && V.dec.i2[c.i]) || 0;  // 1 : liste complémentaire du 29 ; 2 : publiée sur les réseaux du CEP (pas de lien) ; 3 : complémentaire du 31
+      h += '<div class="notice' + (c.st !== 2 ? ' info' : '') + '"><b>' + esc(decText(c)) + '.</b> ' + esc(t('dec.note.' + c.st + (c.st === 1 && late > 1 ? (late === 2 ? 'r' : 'c') : ''), { d: longDate(c.st === 2 ? V.dec.d3 : late === 3 ? V.dec.d3 : late ? V.dec.d2 : V.dec.d) })) +
+        (late === 2 || c.st === 2 ? '' : ' <a href="' + esc(late === 3 ? V.dec.u3 : late ? V.dec.u2 : V.dec.u) + '" target="_blank" rel="noopener noreferrer">' + esc(t('dec.src')) + '</a>') +
         (motif ? '<span class="dec-m"><b>' + esc(t('dec.motif')) + '</b><q lang="fr">' + esc(motif) + '</q></span>' : '') + '</div>';
     }
     h += '<div class="f-acts"><button type="button" class="btn sm' + (API.isFav(c) ? ' on' : '') + '" data-ffav="' + c.i + '">' + esc(t(API.isFav(c) ? 'f.fav.on' : 'f.fav.add')) + '</button><button type="button" class="btn sm ghost" data-fshare="' + c.i + '">' + esc(t('f.share')) + '</button></div>';

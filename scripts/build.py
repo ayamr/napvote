@@ -176,7 +176,9 @@ for k in sorted(sec_idx,key=lambda k:(k[0],secrank(k[1]),k[1])):
 # 0 = pas de décision pour ce poste ; 1 = sur la liste ; 2 = absent de la liste, avec motif de rejet ; 3 = absent de la liste, sans motif : le CEP n'a pas encore statué
 DEC=json.load(open("decisions_cep.json",encoding="utf-8")) if os.path.exists("decisions_cep.json") else None
 def dkey(poste,lieu,nom,pre): return (poste,lieu)+tuple(re.sub(r"[^a-z0-9]","",norm(x)) for x in (nom,pre))
-AGREES={dkey(*a) for a in DEC["agrees"]} if DEC else set()
+COMPL2=(DEC or {}).get("complement_2") or {}
+AGREES2={dkey(*a) for a in COMPL2.get("agrees",[])}
+AGREES=({dkey(*a) for a in DEC["agrees"]}|AGREES2) if DEC else set()
 dec_seen=set()
 COMPL=(DEC or {}).get("complement") or {}
 COMPL_C=set(COMPL.get("circonscriptions",[])); compl_i={}
@@ -191,6 +193,7 @@ def decision(r):
     if po=="Député" and lieu in COMPL_C: compl_i[len(cands)]=1
     if po=="Député" and lieu in RESEAUX_C: compl_i[len(cands)]=2
     k=dkey(po,lieu,r["Nom"],r["Prénom"])
+    if k in AGREES2: compl_i[len(cands)]=3
     if k in AGREES: dec_seen.add(k); return 1
     if k in MOTIFS: motifs_seen.add(k); motifs[len(cands)]=MOTIFS[k]; return 2
     return 3
@@ -205,7 +208,7 @@ if DEC:
     print("motifs de rejet rattachés :",len(motifs_seen),"sur",len(MOTIFS))
     if set(MOTIFS)-motifs_seen: print("ATTENTION : motifs non rattachés :",sorted(set(MOTIFS)-motifs_seen))
     if AGREES-dec_seen: print("ATTENTION : agréés du CEP introuvables dans les candidats :",sorted(AGREES-dec_seen))
-VV={"H":H,"W":W,"postes":POSTES,"pos":POS,"parties":PARTIES,"deptNames":DEPT_NAMES,"places":places,"depts":depts,"locs":locs,"secs":secs,"cands":cands,"collected":COLLECTED,"dec":{"d":DEC["date"],"u":DEC["url"],"d2":COMPL.get("date"),"u2":COMPL.get("url"),"i2":compl_i} if DEC else None,"motifs":motifs,"proj":{"x0":round(x0,8),"y0":round(y0,8),"s":round(scale,4),"pad":12}}
+VV={"H":H,"W":W,"postes":POSTES,"pos":POS,"parties":PARTIES,"deptNames":DEPT_NAMES,"places":places,"depts":depts,"locs":locs,"secs":secs,"cands":cands,"collected":COLLECTED,"dec":{"d":DEC["date"],"u":DEC["url"],"d2":COMPL.get("date"),"u2":COMPL.get("url"),"d3":COMPL2.get("date"),"u3":COMPL2.get("url"),"i2":compl_i} if DEC else None,"motifs":motifs,"proj":{"x0":round(x0,8),"y0":round(y0,8),"s":round(scale,4),"pad":12}}
 import hashlib,os
 os.makedirs("_build",exist_ok=True)
 STATIC=["H","W","postes","deptNames","places","depts","proj"]
